@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -23,39 +23,46 @@ jobs:
         with:
           flutter-version: '3.50.1'
           channel: stable
+          cache: true
 
-      - run: flutter pub get
-      - run: flutter analyze
+      - name: Get Flutter dependencies
+        run: flutter pub get
 
-      - name: Run tests if present
-        run: |
-          if [ -d test ] && ls test/*.dart >/dev/null 2>&1; then
-            flutter test
-          else
-            echo "No tests found, skipping"
-          fi
+      # Informational deprecation notices do not fail CI; warnings and errors still do.
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos
 
-      # Binary Android assets (launcher icons, gradle wrapper jar) are not
-      # stored in the repo - restore them from their official sources.
+      - name: Run Flutter tests
+        run: flutter test --reporter expanded
+
+      # Binary Android assets (launcher icons, Gradle wrapper JAR) are restored
+      # from their official upstream sources before the Android build.
       - name: Restore Android assets
         run: sh scripts/restore_android_assets.sh
 
       - name: Build debug APK
         run: flutter build apk --debug
 
+      - name: Verify debug APK
+        run: test -s build/app/outputs/flutter-apk/app-debug.apk
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: harsh-game-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
 
-      # Release bundle is debug-signed for now; proper Play Store signing
-      # with a release keystore will be added later.
+      # Debug signing is suitable for CI verification, not Play Store publishing.
       - name: Build release App Bundle
         run: flutter build appbundle --release
+
+      - name: Verify release App Bundle
+        run: test -s build/app/outputs/bundle/release/app-release.aab
 
       - name: Upload release App Bundle
         uses: actions/upload-artifact@v4
         with:
           name: harsh-game-release-aab
           path: build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
