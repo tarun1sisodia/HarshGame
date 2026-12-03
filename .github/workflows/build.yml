@@ -1,0 +1,61 @@
+name: Build HarshGame
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter 3.50.1
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+
+      - run: flutter pub get
+      - run: flutter analyze
+
+      - name: Run tests if present
+        run: |
+          if [ -d test ] && ls test/*.dart >/dev/null 2>&1; then
+            flutter test
+          else
+            echo "No tests found, skipping"
+          fi
+
+      # Binary Android assets (launcher icons, gradle wrapper jar) are not
+      # stored in the repo - restore them from their official sources.
+      - name: Restore Android assets
+        run: sh scripts/restore_android_assets.sh
+
+      - name: Build debug APK
+        run: flutter build apk --debug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: harsh-game-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+
+      # Release bundle is debug-signed for now; proper Play Store signing
+      # with a release keystore will be added later.
+      - name: Build release App Bundle
+        run: flutter build appbundle --release
+
+      - name: Upload release App Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: harsh-game-release-aab
+          path: build/app/outputs/bundle/release/app-release.aab
