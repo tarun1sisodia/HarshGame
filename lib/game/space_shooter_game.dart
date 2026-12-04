@@ -200,8 +200,8 @@ class SpaceShooterGame extends FlameGame with PanDetector {
     canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: radius * 3, height: radius * 0.62), Paint()..color = const Color(0x887BDFFF)..style = PaintingStyle.stroke..strokeWidth = 3);
     canvas.restore();
     for (var i = 0; i < 72; i++) {
-      final x = (i * 97.0 + (i % 5) * 13) % max(size.x, 1);
-      final y = ((i * 173.0) + backgroundTime * (9 + i % 19)) % max(size.y, 1);
+      final x = (i * 97.0 + (i % 5) * 13) % max(size.x, 1.0);
+      final y = ((i * 173.0) + backgroundTime * (9 + i % 19)) % max(size.y, 1.0);
       final alpha = 0.45 + 0.45 * sin(backgroundTime * 2.2 + i);
       canvas.drawCircle(Offset(x, y), i % 11 == 0 ? 2 : 1, Paint()..color = Colors.white.withValues(alpha: alpha));
     }
