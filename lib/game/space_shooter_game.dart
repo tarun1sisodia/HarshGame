@@ -29,6 +29,7 @@ class SpaceShooterGame extends FlameGame with PanDetector {
   bool playing = false, bossActive = false, musicEnabled = true, sfxEnabled = true, _resultSaved = false;
   double shootTimer = 0, spawnTimer = 0, shieldTime = 0, doubleTime = 0, gameDuration = 0, backgroundTime = 0;
   int toSpawn = 0, spawned = 0;
+  bool _resumeAfterSettings = false;
 
   @override
   Future<void> onLoad() async {
@@ -65,8 +66,24 @@ class SpaceShooterGame extends FlameGame with PanDetector {
     if (enabled) { if (playing || overlays.isActive('start')) _startMusic(); } else { FlameAudio.bgm.stop(); }
   }
   void setSfxEnabled(bool enabled) { sfxEnabled = enabled; prefs?.setBool('sfx_enabled', enabled); }
-  void openSettings() { overlays.add('settings'); if (playing) FlameAudio.bgm.pause(); }
-  void closeSettings() { overlays.remove('settings'); if (playing && musicEnabled) FlameAudio.bgm.resume(); }
+  void openSettings() {
+    overlays.add('settings');
+    _resumeAfterSettings = playing;
+    if (playing) {
+      playing = false;
+      FlameAudio.bgm.pause();
+      pauseEngine();
+    }
+  }
+  void closeSettings() {
+    overlays.remove('settings');
+    if (_resumeAfterSettings) {
+      playing = true;
+      resumeEngine();
+      if (musicEnabled) FlameAudio.bgm.resume();
+    }
+    _resumeAfterSettings = false;
+  }
 
   @override
   void onPanUpdate(DragUpdateInfo info) {
