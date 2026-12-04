@@ -63,7 +63,7 @@ class SpaceShooterGame extends FlameGame with PanDetector {
   void setMusicEnabled(bool enabled) {
     musicEnabled = enabled;
     prefs?.setBool('music_enabled', enabled);
-    if (enabled) { if (playing || overlays.isActive('start')) _startMusic(); } else { FlameAudio.bgm.stop(); }
+    if (enabled) { if (playing) _startMusic(); } else { FlameAudio.bgm.stop(); }
   }
   void setSfxEnabled(bool enabled) { sfxEnabled = enabled; prefs?.setBool('sfx_enabled', enabled); }
   void openSettings() {
@@ -80,7 +80,7 @@ class SpaceShooterGame extends FlameGame with PanDetector {
     if (_resumeAfterSettings) {
       playing = true;
       resumeEngine();
-      if (musicEnabled) FlameAudio.bgm.resume();
+      _startMusic();
     }
     _resumeAfterSettings = false;
   }
