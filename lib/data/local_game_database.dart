@@ -49,7 +49,7 @@ class LocalGameDatabase {
   }
 
   Future<int> createPlayer(String rawName) async {
-    final name = rawName.trim().replaceAll(RegExp(r'\\s+'), ' ');
+    final name = rawName.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (name.isEmpty) throw ArgumentError('Enter a player name.');
     if (name.length > 24) throw ArgumentError('Player names must be 24 characters or fewer.');
     final db = await database;
