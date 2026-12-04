@@ -53,6 +53,34 @@ jobs:
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
 
+      # Universal release APK - one file that installs on any Android device.
+      - name: Build release APK (universal)
+        run: flutter build apk --release
+
+      - name: Verify release APK
+        run: test -s build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload release APK (universal)
+        uses: actions/upload-artifact@v4
+        with:
+          name: harsh-game-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+      # Split release APKs - one smaller APK per CPU type.
+      - name: Build release APKs (split per ABI)
+        run: flutter build apk --release --split-per-abi
+
+      - name: Upload release APKs (split per ABI)
+        uses: actions/upload-artifact@v4
+        with:
+          name: harsh-game-release-apks-split
+          path: |
+            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+            build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+            build/app/outputs/flutter-apk/app-x86_64-release.apk
+          if-no-files-found: error
+
       # Debug signing is suitable for CI verification, not Play Store publishing.
       - name: Build release App Bundle
         run: flutter build appbundle --release
