@@ -9,8 +9,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up Java 17
         uses: actions/setup-java@v5
@@ -47,7 +49,7 @@ jobs:
         run: test -s build/app/outputs/flutter-apk/app-debug.apk
 
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: harsh-game-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
@@ -61,7 +63,7 @@ jobs:
         run: test -s build/app/outputs/flutter-apk/app-release.apk
 
       - name: Upload release APK (universal)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: harsh-game-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
@@ -72,7 +74,7 @@ jobs:
         run: flutter build apk --release --split-per-abi
 
       - name: Upload release APKs (split per ABI)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: harsh-game-release-apks-split
           path: |
@@ -89,8 +91,24 @@ jobs:
         run: test -s build/app/outputs/bundle/release/app-release.aab
 
       - name: Upload release App Bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: harsh-game-release-aab
           path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
+
+      # Direct downloads: publish the built files as a GitHub Release so
+      # anyone can download the .apk / .aab files directly, no ZIP.
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Star Blaster v1.0.${{ github.run_number }}
+          files: |
+            build/app/outputs/flutter-apk/app-debug.apk
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+            build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+            build/app/outputs/flutter-apk/app-x86_64-release.apk
+            build/app/outputs/bundle/release/app-release.aab
