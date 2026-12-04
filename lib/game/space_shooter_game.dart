@@ -111,7 +111,7 @@ class SpaceShooterGame extends FlameGame with PanDetector {
     playing = false; FlameAudio.bgm.pause(); pauseEngine(); overlays.add('pause');
   }
   void resumeGame() {
-    playing = true; overlays.remove('pause'); resumeEngine(); if (musicEnabled) FlameAudio.bgm.resume();
+    playing = true; overlays.remove('pause'); resumeEngine(); _startMusic();
   }
   void gameOver() {
     if (!playing) return;
