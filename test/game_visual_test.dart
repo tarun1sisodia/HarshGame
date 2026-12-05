@@ -27,7 +27,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     final bosses5 = game.children.whereType<Boss>().toList();
     expect(bosses5, isNotEmpty);
-    expect((bosses5.first as Boss).bossName, 'DREADNOUGHT');
+    expect(bosses5.first.bossName, 'DREADNOUGHT');
     bosses5.first.removeFromParent();
     await tester.pump(const Duration(seconds: 1));
     game.wave = 10;
@@ -35,6 +35,6 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     final bosses10 = game.children.whereType<Boss>().toList();
     expect(bosses10, isNotEmpty);
-    expect((bosses10.first as Boss).bossName, 'VIPER');
+    expect(bosses10.first.bossName, 'VIPER');
   });
 }
