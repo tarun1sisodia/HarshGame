@@ -38,8 +38,6 @@ class SpaceShooterGame extends FlameGame with PanDetector {
     best = playerBest;
     musicEnabled = prefs?.getBool('music_enabled') ?? true;
     sfxEnabled = prefs?.getBool('sfx_enabled') ?? true;
-    FlameAudio.bgm.initialize();
-    await FlameAudio.audioCache.loadAll(['space_loop.wav', 'laser.wav', 'explosion.wav', 'damage.wav', 'powerup.wav', 'game_over.wav']);
     player = Player(position: Vector2(size.x / 2, size.y - 110));
     add(player);
     final style = TextPaint(style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600));
@@ -49,7 +47,24 @@ class SpaceShooterGame extends FlameGame with PanDetector {
     bossText = TextComponent(text: '', position: Vector2(12, 108), textRenderer: TextPaint(style: const TextStyle(color: Color(0xFFFF667F), fontSize: 18, fontWeight: FontWeight.bold)));
     add(scoreText); add(livesText); add(waveText); add(bossText);
     overlays.add('start');
-    _startMusic();
+    unawaited(_initAudio());
+  }
+
+  Future<void> _initAudio() async {
+    try {
+      await FlameAudio.bgm
+          .initialize()
+          .timeout(const Duration(seconds: 3));
+      await FlameAudio.audioCache.loadAll([
+        'space_loop.wav',
+        'laser.wav',
+        'explosion.wav',
+        'damage.wav',
+        'powerup.wav',
+        'game_over.wav',
+      ]).timeout(const Duration(seconds: 5));
+      _startMusic();
+    } catch (_) {}
   }
 
   Future<void> _playSfx(String file) async {
@@ -202,7 +217,7 @@ class SpaceShooterGame extends FlameGame with PanDetector {
   @override
   void render(Canvas canvas) {
     final bounds = Rect.fromLTWH(0, 0, size.x, size.y);
-    canvas.drawRect(bounds, Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(0, size.y), const [Color(0xFF050817), Color(0xFF101A3D), Color(0xFF080C20)]));
+    canvas.drawRect(bounds, Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(0, size.y), const [Color(0xFF050817), Color(0xFF101A3D), Color(0xFF080C20)], const [0.0, 0.5, 1.0]));
     void nebula(double x, double y, double radius, Color color) {
       final paint = Paint()..shader = ui.Gradient.radial(Offset(x, y), radius, [color.withValues(alpha: 0.24), color.withValues(alpha: 0)]);
       canvas.drawCircle(Offset(x, y), radius, paint);
@@ -211,7 +226,7 @@ class SpaceShooterGame extends FlameGame with PanDetector {
     nebula(size.x * 0.86, size.y * 0.62, size.x * 0.62, const Color(0xFF8B36B8));
     final center = Offset(size.x * 0.82, size.y * 0.24);
     final radius = size.x * 0.105;
-    final planet = Paint()..shader = ui.Gradient.radial(center.translate(-radius * 0.35, -radius * 0.35), radius * 1.8, const [Color(0xFF7DEBFF), Color(0xFF2366A7), Color(0xFF15204B)]);
+    final planet = Paint()..shader = ui.Gradient.radial(center.translate(-radius * 0.35, -radius * 0.35), radius * 1.8, const [Color(0xFF7DEBFF), Color(0xFF2366A7), Color(0xFF15204B)], const [0.0, 0.55, 1.0]);
     canvas.drawCircle(center, radius, planet);
     canvas.save(); canvas.translate(center.dx, center.dy); canvas.rotate(-0.28);
     canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: radius * 3, height: radius * 0.62), Paint()..color = const Color(0x887BDFFF)..style = PaintingStyle.stroke..strokeWidth = 3);
