@@ -199,7 +199,15 @@ class _GameSessionScreenState extends State<GameSessionScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, result) {
+      if (game.overlays.isActive('settings')) { game.closeSettings(); return; }
+      if (game.overlays.isActive('pause')) { game.resumeGame(); return; }
+      if (game.playing) { game.pauseGame(); return; }
+      Navigator.pop(context);
+    },
+    child: Scaffold(
     body: GameWidget<SpaceShooterGame>(
       game: game,
       overlayBuilderMap: {
@@ -213,6 +221,7 @@ class _GameSessionScreenState extends State<GameSessionScreen> {
           title: 'MISSION PAUSED', subtitle: 'Take a breath. The galaxy can wait.',
           primaryLabel: 'RESUME', onPrimary: game.resumeGame,
           secondaryLabel: 'SOUND SETTINGS', onSecondary: game.openSettings,
+          tertiaryLabel: 'QUIT TO MENU', onTertiary: game.quitToMenu,
         ),
         'over': (context, game) => _GameMenu(
           title: 'MISSION OVER',
@@ -225,6 +234,7 @@ class _GameSessionScreenState extends State<GameSessionScreen> {
           child: Align(alignment: Alignment.topRight, child: Padding(
             padding: const EdgeInsets.only(top: 4, right: 8),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(tooltip: 'Back to menu', icon: const Icon(Icons.arrow_back, color: Colors.white), onPressed: game.quitToMenu),
               IconButton(tooltip: 'Sound settings', icon: const Icon(Icons.tune_rounded, color: Colors.white), onPressed: game.openSettings),
               IconButton(tooltip: 'Pause', icon: const Icon(Icons.pause_circle_filled, color: Colors.white), onPressed: game.pauseGame),
             ]),
@@ -232,13 +242,16 @@ class _GameSessionScreenState extends State<GameSessionScreen> {
         ),
       },
     ),
+    ),
   );
 }
 
 class _GameMenu extends StatelessWidget {
-  const _GameMenu({required this.title, required this.subtitle, required this.primaryLabel, required this.onPrimary, required this.secondaryLabel, required this.onSecondary});
+  const _GameMenu({required this.title, required this.subtitle, required this.primaryLabel, required this.onPrimary, required this.secondaryLabel, required this.onSecondary, this.tertiaryLabel, this.onTertiary});
   final String title, subtitle, primaryLabel, secondaryLabel;
+  final String? tertiaryLabel;
   final VoidCallback onPrimary, onSecondary;
+  final VoidCallback? onTertiary;
   @override
   Widget build(BuildContext context) => Container(
     color: const Color(0xD9070C20),
@@ -254,6 +267,7 @@ class _GameMenu extends StatelessWidget {
         SizedBox(width: 230, child: FilledButton(onPressed: onPrimary, style: FilledButton.styleFrom(backgroundColor: const Color(0xFF087FA8), padding: const EdgeInsets.symmetric(vertical: 15), shadowColor: const Color(0xFFFF6B35), elevation: 8), child: Text(primaryLabel))),
         const SizedBox(height: 10),
         TextButton(onPressed: onSecondary, child: Text(secondaryLabel)),
+        if (tertiaryLabel != null) TextButton(onPressed: onTertiary, child: Text(tertiaryLabel!)),
       ]),
     )),
   );

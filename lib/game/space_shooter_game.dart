@@ -134,6 +134,12 @@ class SpaceShooterGame extends FlameGame with PanDetector {
   void resumeGame() {
     playing = true; overlays.remove('pause'); resumeEngine(); _startMusic();
   }
+  void quitToMenu() {
+    playing = false; bossActive = false;
+    overlays.remove('hud'); overlays.remove('pause'); overlays.remove('over'); overlays.remove('settings');
+    overlays.add('start');
+    resumeEngine(); _startMusic();
+  }
   void gameOver() {
     if (!playing) return;
     playing = false; if (score > best) { newBest = true; best = score; }
