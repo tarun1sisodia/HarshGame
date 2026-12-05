@@ -205,7 +205,7 @@ class _GameSessionScreenState extends State<GameSessionScreen> {
       overlayBuilderMap: {
         'start': (context, game) => _GameMenu(
           title: 'READY, ${game.playerName.toUpperCase()}?',
-          subtitle: 'DRAG TO MOVE  •  AUTO-FIRE ENABLED\nBOSS BATTLE EVERY 5 WAVES',
+          subtitle: 'DRAG TO MOVE  •  AUTO-FIRE ENABLED\nA new boss every 5 waves${game.best > 0 ? '\nBEST ${game.best}' : ''}',
           primaryLabel: 'START MISSION', onPrimary: game.startGame,
           secondaryLabel: 'CHANGE PLAYER', onSecondary: () => Navigator.pop(context),
         ),
@@ -216,7 +216,7 @@ class _GameSessionScreenState extends State<GameSessionScreen> {
         ),
         'over': (context, game) => _GameMenu(
           title: 'MISSION OVER',
-          subtitle: 'SCORE  ${game.score}\nBEST  ${game.best}     •     WAVE  ${game.wave}',
+          subtitle: 'SCORE  ${game.score}\nBEST  ${game.best}${game.newBest ? '\nNEW BEST!' : ''}     •     WAVE  ${game.wave}',
           primaryLabel: 'PLAY AGAIN', onPrimary: game.startGame,
           secondaryLabel: 'CHANGE PLAYER', onSecondary: () => Navigator.pop(context),
         ),
@@ -247,11 +247,11 @@ class _GameMenu extends StatelessWidget {
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Icon(Icons.rocket_launch_rounded, size: 54, color: Color(0xFF53DFFF)),
         const SizedBox(height: 18),
-        Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900, letterSpacing: 1.6)),
+        Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900, letterSpacing: 1.6, shadows: [Shadow(color: Color(0xFFFF6B35), blurRadius: 18), Shadow(color: Color(0xFFFF6B35), blurRadius: 40)])),
         const SizedBox(height: 12),
         Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, height: 1.6)),
         const SizedBox(height: 26),
-        SizedBox(width: 230, child: FilledButton(onPressed: onPrimary, style: FilledButton.styleFrom(backgroundColor: const Color(0xFF087FA8), padding: const EdgeInsets.symmetric(vertical: 15)), child: Text(primaryLabel))),
+        SizedBox(width: 230, child: FilledButton(onPressed: onPrimary, style: FilledButton.styleFrom(backgroundColor: const Color(0xFF087FA8), padding: const EdgeInsets.symmetric(vertical: 15), shadowColor: const Color(0xFFFF6B35), elevation: 8), child: Text(primaryLabel))),
         const SizedBox(height: 10),
         TextButton(onPressed: onSecondary, child: Text(secondaryLabel)),
       ]),
