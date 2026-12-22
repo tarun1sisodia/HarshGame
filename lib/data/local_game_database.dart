@@ -1,17 +1,27 @@
+import 'dart:math';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 class LocalGameDatabase {
   LocalGameDatabase._();
   static final instance = LocalGameDatabase._();
-  Database? _db;
+  Future<Database>? _dbFuture;
 
-  Future<Database> get database async {
-    if (_db != null) return _db!;
+  Future<Database> get database {
+    return _dbFuture ??= _openDatabase().catchError((Object error) {
+      _dbFuture = null;
+      throw error;
+    });
+  }
+
+  Future<Database> _openDatabase() async {
     final root = await getDatabasesPath();
-    _db = await openDatabase(
+    return openDatabase(
       p.join(root, 'harsh_game.db'),
       version: 1,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE players (
@@ -40,7 +50,6 @@ class LocalGameDatabase {
         await db.execute('CREATE INDEX idx_sessions_player_date ON game_sessions(player_id, played_at DESC)');
       },
     );
-    return _db!;
   }
 
   Future<List<Map<String, Object?>>> getPlayers() async {
@@ -56,7 +65,14 @@ class LocalGameDatabase {
     final existing = await db.query('players', columns: ['id'], where: 'name = ? COLLATE NOCASE', whereArgs: [name], limit: 1);
     if (existing.isNotEmpty) throw StateError('That player name already exists. Choose it from Old Player.');
     final now = DateTime.now().toIso8601String();
-    return db.insert('players', {'name': name, 'created_at': now, 'last_played': now});
+    try {
+      return await db.insert('players', {'name': name, 'created_at': now, 'last_played': now});
+    } on DatabaseException catch (error) {
+      if (error.isUniqueConstraintError()) {
+        throw StateError('That player name already exists. Choose it from Old Player.');
+      }
+      rethrow;
+    }
   }
 
   Future<int> saveGame({
@@ -66,15 +82,19 @@ class LocalGameDatabase {
     required int enemiesDefeated,
     required int durationSeconds,
   }) async {
+    final safeScore = max(0, score);
+    final safeWave = max(1, highestWave);
+    final safeDefeated = max(0, enemiesDefeated);
+    final safeDuration = max(0, durationSeconds);
     final db = await database;
     final playedAt = DateTime.now().toIso8601String();
     return db.transaction((txn) async {
       await txn.insert('game_sessions', {
         'player_id': playerId,
-        'score': score,
-        'highest_wave': highestWave,
-        'enemies_defeated': enemiesDefeated,
-        'duration_seconds': durationSeconds,
+        'score': safeScore,
+        'highest_wave': safeWave,
+        'enemies_defeated': safeDefeated,
+        'duration_seconds': safeDuration,
         'played_at': playedAt,
       });
       await txn.rawUpdate('''
@@ -85,9 +105,9 @@ class LocalGameDatabase {
             highest_wave = MAX(highest_wave, ?),
             last_played = ?
         WHERE id = ?
-      ''', [score, score, highestWave, playedAt, playerId]);
+      ''', [safeScore, safeScore, safeWave, playedAt, playerId]);
       final rows = await txn.query('players', columns: ['best_score'], where: 'id = ?', whereArgs: [playerId], limit: 1);
-      return rows.isEmpty ? score : rows.first['best_score'] as int;
+      return rows.isEmpty ? safeScore : rows.first['best_score'] as int;
     });
   }
 

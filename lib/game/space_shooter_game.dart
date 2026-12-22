@@ -19,99 +19,258 @@ import 'power_up.dart';
 
 class SpaceShooterGame extends FlameGame with PanDetector {
   SpaceShooterGame({required this.playerId, required this.playerName, required this.playerBest});
+
+  static bool _audioReady = false;
+  static final Paint _ringPaint = Paint()
+    ..color = const Color(0x887BDFFF)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 3;
+  static final Paint _starPaint = Paint();
+  static final Paint _meteorPaint = Paint()..strokeWidth = 2;
+  static final Paint _hudBgPaint = Paint()..color = const Color(0x66000000);
+
   final int playerId;
   final String playerName;
   final int playerBest;
   final Random random = Random();
   late Player player;
-  late TextComponent scoreText, livesText, waveText, bossText, bannerText, powerText;
+  late TextComponent scoreText, bestText, livesText, waveText, bossText, bannerText, powerText;
   SharedPreferences? prefs;
   int score = 0, best = 0, lives = 3, wave = 1, enemiesDefeated = 0;
   bool playing = false, bossActive = false, musicEnabled = true, sfxEnabled = true, _resultSaved = false, newBest = false;
   double shootTimer = 0, spawnTimer = 0, shieldTime = 0, doubleTime = 0, gameDuration = 0, backgroundTime = 0, bannerTimer = 0, shakeTime = 0;
   int toSpawn = 0, spawned = 0;
   bool _resumeAfterSettings = false;
+  bool _disposed = false;
+  double _topInset = 24;
+  final Vector2 _cachedSize = Vector2.zero();
+  Paint? _bgPaint, _nebula1Paint, _nebula2Paint, _planet1Paint, _planet2Paint;
+  int _lastScore = -1, _lastBest = -1, _lastLives = -1, _lastWave = -1;
+  String _lastBossText = '', _lastPowerText = '';
+
+  double get _hudBottom {
+    final hasBoss = bossText.text.isNotEmpty;
+    final hasPower = powerText.text.isNotEmpty;
+    final extra = (hasBoss && hasPower) ? 46.0 : ((hasBoss || hasPower) ? 24.0 : 0.0);
+    return _topInset + 78.0 + extra;
+  }
+
+  void setTopInset(double inset) {
+    final next = max(12.0, inset);
+    if ((next - _topInset).abs() < 0.5) return;
+    _topInset = next;
+    if (isLoaded) _layoutHud();
+  }
+
+  void _layoutHud() {
+    scoreText.position.setValues(12, _topInset + 8);
+    bestText.position.setValues(12, _topInset + 29);
+    livesText.position.setValues(12, _topInset + 49);
+    waveText.position.setValues(96, _topInset + 49);
+    bossText.position.setValues(12, _topInset + 72);
+    final hasBoss = bossText.text.isNotEmpty;
+    powerText.position.setValues(12, hasBoss ? _topInset + 94 : _topInset + 72);
+  }
+
+  void _clampPlayer() {
+    if (!isLoaded) return;
+    player.position.x = size.x <= 56 ? size.x / 2 : player.position.x.clamp(28.0, size.x - 28);
+    final minY = _hudBottom + 28;
+    final maxY = size.y - 28;
+    player.position.y = maxY <= minY ? size.y / 2 : player.position.y.clamp(minY, maxY);
+  }
+
+  void _rebuildBackdropCache() {
+    _cachedSize.setFrom(size);
+    _bgPaint = Paint()
+      ..shader = ui.Gradient.linear(
+        const Offset(-12, -12),
+        Offset(-12, size.y + 12),
+        const [Color(0xFF050817), Color(0xFF101A3D), Color(0xFF080C20)],
+        const [0.0, 0.5, 1.0],
+      );
+    final n1x = size.x * 0.18, n1y = size.y * 0.30, n1r = max(1.0, size.x * 0.55);
+    _nebula1Paint = Paint()
+      ..shader = ui.Gradient.radial(
+        Offset(n1x, n1y),
+        n1r,
+        [const Color(0xFF3157C8).withValues(alpha: 0.24), const Color(0x003157C8)],
+      );
+    final n2x = size.x * 0.86, n2y = size.y * 0.62, n2r = max(1.0, size.x * 0.62);
+    _nebula2Paint = Paint()
+      ..shader = ui.Gradient.radial(
+        Offset(n2x, n2y),
+        n2r,
+        [const Color(0xFF8B36B8).withValues(alpha: 0.24), const Color(0x008B36B8)],
+      );
+    final c1 = Offset(size.x * 0.82, size.y * 0.24);
+    final r1 = max(1.0, size.x * 0.105);
+    _planet1Paint = Paint()
+      ..shader = ui.Gradient.radial(
+        c1.translate(-r1 * 0.35, -r1 * 0.35),
+        r1 * 1.8,
+        const [Color(0xFF7DEBFF), Color(0xFF2366A7), Color(0xFF15204B)],
+        const [0.0, 0.55, 1.0],
+      );
+    final c2 = Offset(size.x * 0.15, size.y * 0.72);
+    final r2 = max(1.0, size.x * 0.06);
+    _planet2Paint = Paint()
+      ..shader = ui.Gradient.radial(
+        c2.translate(-r2 * 0.35, -r2 * 0.35),
+        r2 * 1.8,
+        const [Color(0xFFB39DDB), Color(0xFF5E35B1), Color(0xFF311B92)],
+        const [0.0, 0.55, 1.0],
+      );
+  }
 
   @override
   Future<void> onLoad() async {
     await super.onLoad();
-    prefs = await SharedPreferences.getInstance();
+    try {
+      prefs = await SharedPreferences.getInstance();
+    } catch (_) {
+      prefs = null;
+    }
     best = playerBest;
     musicEnabled = prefs?.getBool('music_enabled') ?? true;
     sfxEnabled = prefs?.getBool('sfx_enabled') ?? true;
-    player = Player(position: Vector2(size.x / 2, size.y - 110));
+    final startY = size.y <= 168 ? size.y / 2 : size.y - 110;
+    player = Player(position: Vector2(size.x / 2, startY));
     add(player);
-    final style = TextPaint(style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600));
-    scoreText = TextComponent(text: 'Score 0   Best $best', position: Vector2(12, 36), textRenderer: style);
-    livesText = TextComponent(text: 'Lives 3', position: Vector2(12, 60), textRenderer: style);
-    waveText = TextComponent(text: 'Wave 1', position: Vector2(12, 84), textRenderer: style);
-    bossText = TextComponent(text: '', position: Vector2(12, 108), textRenderer: TextPaint(style: const TextStyle(color: Color(0xFFFF667F), fontSize: 18, fontWeight: FontWeight.bold)));
-    bannerText = TextComponent(text: '', position: Vector2(size.x / 2, size.y * 0.35), anchor: Anchor.center, textRenderer: TextPaint(style: const TextStyle(color: Color(0xFFFF6B35), fontSize: 34, fontWeight: FontWeight.w900, letterSpacing: 2)));
-    powerText = TextComponent(text: '', position: Vector2(12, 132), textRenderer: TextPaint(style: const TextStyle(color: Color(0xFFFFEB3B), fontSize: 16, fontWeight: FontWeight.w700)));
-    add(scoreText); add(livesText); add(waveText); add(bossText); add(bannerText); add(powerText);
+    final style = TextPaint(style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700));
+    final subStyle = TextPaint(style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600));
+    final hudRowStyle = TextPaint(style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600));
+    scoreText = TextComponent(text: 'Score 0', position: Vector2(12, _topInset + 8), textRenderer: style);
+    bestText = TextComponent(text: 'Best $best', position: Vector2(12, _topInset + 29), textRenderer: subStyle);
+    livesText = TextComponent(text: 'Lives 3', position: Vector2(12, _topInset + 49), textRenderer: hudRowStyle);
+    waveText = TextComponent(text: 'Wave 1', position: Vector2(96, _topInset + 49), textRenderer: hudRowStyle);
+    bossText = TextComponent(text: '', position: Vector2(12, _topInset + 72), textRenderer: TextPaint(style: const TextStyle(color: Color(0xFFFF667F), fontSize: 15, fontWeight: FontWeight.bold)));
+    bannerText = TextComponent(text: '', position: Vector2(size.x / 2, size.y * 0.35), anchor: Anchor.center, textRenderer: TextPaint(style: const TextStyle(color: Color(0xFFFF6B35), fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: 2)));
+    powerText = TextComponent(text: '', position: Vector2(12, _topInset + 72), textRenderer: TextPaint(style: const TextStyle(color: Color(0xFFFFEB3B), fontSize: 14, fontWeight: FontWeight.w700)));
+    _lastScore = score;
+    _lastBest = best;
+    _lastLives = lives;
+    _lastWave = wave;
+    add(scoreText); add(bestText); add(livesText); add(waveText); add(bossText); add(bannerText); add(powerText);
+    _layoutHud();
+    _rebuildBackdropCache();
     overlays.add('start');
     unawaited(_initAudio());
   }
 
   Future<void> _initAudio() async {
     try {
-      await FlameAudio.bgm
-          .initialize()
-          .timeout(const Duration(seconds: 3));
-      await FlameAudio.audioCache.loadAll([
-        'space_loop.wav',
-        'laser.wav',
-        'explosion.wav',
-        'damage.wav',
-        'powerup.wav',
-        'game_over.wav',
-      ]).timeout(const Duration(seconds: 5));
-      _startMusic();
+      if (!_audioReady) {
+        await FlameAudio.bgm.initialize().timeout(const Duration(seconds: 3));
+        if (_disposed) return;
+        await FlameAudio.audioCache.loadAll([
+          'space_loop.wav',
+          'laser.wav',
+          'explosion.wav',
+          'damage.wav',
+          'powerup.wav',
+          'game_over.wav',
+        ]).timeout(const Duration(seconds: 5));
+        _audioReady = true;
+      }
+      if (_disposed) return;
+      if (!overlays.isActive('pause') && !overlays.isActive('settings') && !overlays.isActive('over')) {
+        _startMusic();
+      }
     } catch (_) {}
   }
 
   Future<void> _playSfx(String file) async {
-    if (!sfxEnabled) return;
+    if (!sfxEnabled || _disposed) return;
     try { await FlameAudio.play(file, volume: 0.42); } catch (_) {}
   }
+
   void _startMusic() {
-    if (!musicEnabled) return;
+    if (!musicEnabled || _disposed) return;
     try { FlameAudio.bgm.play('space_loop.wav', volume: 0.22); } catch (_) {}
   }
+
+  void _resumeMusic() {
+    if (!musicEnabled || _disposed) return;
+    try { FlameAudio.bgm.resume(); } catch (_) { _startMusic(); }
+  }
+
+  void _pauseMusic() {
+    try { FlameAudio.bgm.pause(); } catch (_) {}
+  }
+
+  void _stopMusic() {
+    try { FlameAudio.bgm.stop(); } catch (_) {}
+  }
+
+  @override
+  void onRemove() {
+    _disposed = true;
+    _stopMusic();
+    super.onRemove();
+  }
+
   void setMusicEnabled(bool enabled) {
     musicEnabled = enabled;
-    prefs?.setBool('music_enabled', enabled);
-    if (enabled) { if (playing) _startMusic(); } else { FlameAudio.bgm.stop(); }
+    unawaited(_savePref('music_enabled', enabled));
+    if (enabled) {
+      if (!_disposed && !overlays.isActive('pause') && !overlays.isActive('over')) {
+        _startMusic();
+      }
+    } else {
+      _stopMusic();
+    }
   }
-  void setSfxEnabled(bool enabled) { sfxEnabled = enabled; prefs?.setBool('sfx_enabled', enabled); }
+
+  void setSfxEnabled(bool enabled) {
+    sfxEnabled = enabled;
+    unawaited(_savePref('sfx_enabled', enabled));
+  }
+
+  Future<void> _savePref(String key, bool value) async {
+    try {
+      await prefs?.setBool(key, value);
+    } catch (_) {}
+  }
+
   void openSettings() {
+    if (overlays.isActive('settings')) return;
     overlays.add('settings');
     _resumeAfterSettings = playing;
     if (playing) {
       playing = false;
-      FlameAudio.bgm.pause();
+      _pauseMusic();
       pauseEngine();
     }
   }
+
   void closeSettings() {
     overlays.remove('settings');
     if (_resumeAfterSettings) {
       playing = true;
       resumeEngine();
-      _startMusic();
+      _resumeMusic();
     }
     _resumeAfterSettings = false;
+  }
+
+  @override
+  void onGameResize(Vector2 size) {
+    super.onGameResize(size);
+    if (!isLoaded) return;
+    _rebuildBackdropCache();
+    bannerText.position.setValues(size.x / 2, size.y * 0.35);
+    _clampPlayer();
   }
 
   @override
   void onPanUpdate(DragUpdateInfo info) {
     if (!playing) return;
     player.position += info.delta.global;
-    player.position.x = player.position.x.clamp(28, size.x - 28);
-    player.position.y = player.position.y.clamp(80, size.y - 28);
+    _clampPlayer();
   }
 
-  void startGame() {
+  void _clearEntities() {
     for (final e in children.whereType<Enemy>().toList()) { e.removeFromParent(); }
     for (final b in children.whereType<Bullet>().toList()) { b.removeFromParent(); }
     for (final b in children.whereType<EnemyBullet>().toList()) { b.removeFromParent(); }
@@ -119,168 +278,303 @@ class SpaceShooterGame extends FlameGame with PanDetector {
     for (final b in children.whereType<Boss>().toList()) { b.removeFromParent(); }
     for (final e in children.whereType<Explosion>().toList()) { e.removeFromParent(); }
     for (final s in children.whereType<ScorePopup>().toList()) { s.removeFromParent(); }
+  }
+
+  void startGame() {
+    if (!isLoaded) return;
+    _clearEntities();
     score = 0; lives = 3; wave = 1; enemiesDefeated = 0; gameDuration = 0; _resultSaved = false; newBest = false;
     bossActive = false; shieldTime = 0; doubleTime = 0; shootTimer = 0; spawnTimer = 0; bannerTimer = 0; shakeTime = 0;
     bannerText.text = '';
-    player.position = Vector2(size.x / 2, size.y - 110); player.shieldOn = false;
+    bossText.text = '';
+    powerText.text = '';
+    _lastBossText = '';
+    _lastPowerText = '';
+    _layoutHud();
+    final startY = size.y <= 168 ? size.y / 2 : size.y - 110;
+    player.position = Vector2(size.x / 2, startY);
+    player.shieldOn = false;
+    player.invulnTime = 0;
+    _clampPlayer();
     playing = true;
     overlays.remove('start'); overlays.remove('over'); overlays.remove('pause'); overlays.remove('settings'); overlays.add('hud');
-    resumeEngine(); _startMusic(); unawaited(_playSfx('powerup.wav')); spawnWave();
+    resumeEngine();
+    _startMusic();
+    unawaited(_playSfx('powerup.wav'));
+    spawnWave();
   }
+
   void pauseGame() {
     if (!playing) return;
-    playing = false; FlameAudio.bgm.pause(); pauseEngine(); overlays.add('pause');
+    playing = false;
+    _pauseMusic();
+    pauseEngine();
+    overlays.add('pause');
   }
+
   void resumeGame() {
-    playing = true; overlays.remove('pause'); resumeEngine(); _startMusic();
+    if (playing) return;
+    playing = true;
+    overlays.remove('pause');
+    overlays.remove('settings');
+    resumeEngine();
+    _resumeMusic();
   }
+
   void quitToMenu() {
-    playing = false; bossActive = false;
+    if (!isLoaded) return;
+    _clearEntities();
+    playing = false; bossActive = false; shieldTime = 0; doubleTime = 0; bannerTimer = 0; shakeTime = 0;
+    bannerText.text = '';
+    bossText.text = '';
+    powerText.text = '';
+    _lastBossText = '';
+    _lastPowerText = '';
+    _layoutHud();
+    final startY = size.y <= 168 ? size.y / 2 : size.y - 110;
+    player.position = Vector2(size.x / 2, startY);
+    player.shieldOn = false;
+    player.invulnTime = 0;
     overlays.remove('hud'); overlays.remove('pause'); overlays.remove('over'); overlays.remove('settings');
     overlays.add('start');
-    resumeEngine(); _startMusic();
+    resumeEngine();
+    _startMusic();
   }
+
   void gameOver() {
     if (!playing) return;
-    playing = false; if (score > best) { newBest = true; best = score; }
-    FlameAudio.bgm.stop(); unawaited(_playSfx('game_over.wav'));
+    playing = false;
+    if (score > best) { newBest = true; best = score; }
+    _stopMusic();
+    unawaited(_playSfx('game_over.wav'));
     if (!_resultSaved) { _resultSaved = true; unawaited(_saveGameResult()); }
-    overlays.remove('hud'); overlays.remove('settings'); overlays.add('over'); pauseEngine();
+    overlays.remove('hud'); overlays.remove('settings'); overlays.add('over');
+    pauseEngine();
   }
+
   Future<void> _saveGameResult() async {
     try {
-      best = await LocalGameDatabase.instance.saveGame(
+      final savedBest = await LocalGameDatabase.instance.saveGame(
         playerId: playerId, score: score, highestWave: wave,
         enemiesDefeated: enemiesDefeated, durationSeconds: gameDuration.round(),
       );
+      if (savedBest > best) best = savedBest;
     } catch (_) {}
   }
 
   void spawnWave() {
-    spawned = 0; spawnTimer = 0;
+    spawned = 0;
+    spawnTimer = 0;
+    bannerText.position.setValues(size.x / 2, size.y * 0.35);
     if (wave % 5 == 0) {
-      bossActive = true; toSpawn = 0;
+      bossActive = true;
+      toSpawn = 0;
       final boss = Boss(position: Vector2(size.x / 2, -60), wave: wave);
       add(boss);
       bannerText.text = 'BOSS: ${boss.bossName}';
     } else {
-      bossActive = false; toSpawn = 5 + wave * 2;
+      bossActive = false;
+      toSpawn = 5 + wave * 2;
       bannerText.text = 'WAVE $wave';
     }
     bannerTimer = 1.6;
   }
+
   void spawnEnemy() {
-    final kind = random.nextInt(10) < 6 ? 0 : (random.nextInt(10) < 7 ? 1 : 2);
+    final roll = random.nextInt(10);
+    final kind = roll < 6 ? 0 : (roll < 9 ? 1 : 2);
     final speed = (kind == 1 ? 170.0 : 110.0) + wave * 8;
-    add(Enemy(position: Vector2(30 + random.nextDouble() * (size.x - 60), -30), kind: kind, speed: speed));
+    final pad = min(30.0, size.x / 2);
+    final x = pad + random.nextDouble() * max(size.x - pad * 2, 0.0);
+    add(Enemy(position: Vector2(x, -30), kind: kind, speed: speed));
     spawned++;
   }
+
   void shoot() {
     add(Bullet(position: player.position + Vector2(0, -34)));
-    if (doubleTime > 0) { add(Bullet(position: player.position + Vector2(-18, -24))); add(Bullet(position: player.position + Vector2(18, -24))); }
+    if (doubleTime > 0) {
+      add(Bullet(position: player.position + Vector2(-18, -24)));
+      add(Bullet(position: player.position + Vector2(18, -24)));
+    }
     if (random.nextInt(3) == 0) unawaited(_playSfx('laser.wav'));
   }
-  void dropPowerUp(Vector2 at) { if (random.nextDouble() > 0.12) return; add(PowerUp(position: at, type: random.nextInt(3))); }
+
+  void dropPowerUp(Vector2 at) {
+    if (random.nextDouble() > 0.12) return;
+    add(PowerUp(position: at, type: random.nextInt(3)));
+  }
+
   void loseLife() {
+    if (player.invulnTime > 0) return;
     shakeTime = 0.25;
-    if (shieldTime > 0) { shieldTime = 0; player.shieldOn = false; unawaited(_playSfx('damage.wav')); return; }
-    lives--; unawaited(_playSfx('damage.wav')); if (lives <= 0) gameOver();
+    player.invulnTime = 1.2;
+    add(Explosion(position: player.position.clone(), color: const Color(0xFF00E5FF)));
+    if (shieldTime > 0) {
+      shieldTime = 0;
+      player.shieldOn = false;
+      unawaited(_playSfx('damage.wav'));
+      return;
+    }
+    lives--;
+    unawaited(_playSfx('damage.wav'));
+    if (lives <= 0) gameOver();
+  }
+
+  void _syncHudText(Boss? boss) {
+    if (_lastScore != score) { _lastScore = score; scoreText.text = 'Score $score'; }
+    if (_lastBest != best) { _lastBest = best; bestText.text = 'Best $best'; }
+    if (_lastLives != lives) { _lastLives = lives; livesText.text = 'Lives $lives'; }
+    if (_lastWave != wave) { _lastWave = wave; waveText.text = 'Wave $wave'; }
+    final nextBoss = boss == null ? '' : '${boss.bossName} ${boss.hp} / ${boss.maxHp}';
+    if (_lastBossText != nextBoss) {
+      _lastBossText = nextBoss;
+      bossText.text = nextBoss;
+      _layoutHud();
+    }
+    final powerParts = <String>[];
+    if (doubleTime > 0) powerParts.add('DOUBLE ${doubleTime.ceil()}s');
+    if (shieldTime > 0) powerParts.add('SHIELD ${shieldTime.ceil()}s');
+    final nextPower = powerParts.join('  •  ');
+    if (_lastPowerText != nextPower) {
+      _lastPowerText = nextPower;
+      powerText.text = nextPower;
+      _layoutHud();
+    }
   }
 
   @override
   void update(double dt) {
-    super.update(dt);
-    backgroundTime += dt;
-    if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) bannerText.text = ''; }
-    if (shakeTime > 0) shakeTime -= dt;
-    scoreText.text = 'Score $score   Best $best'; livesText.text = 'Lives $lives'; waveText.text = 'Wave $wave';
-    final boss = children.whereType<Boss>().firstOrNull;
-    bossText.text = boss == null ? '' : '${boss.bossName} ${boss.hp} / ${boss.maxHp}';
-    if (doubleTime > 0) { powerText.text = 'DOUBLE SHOT ${doubleTime.ceil()}s'; }
-    else if (shieldTime > 0) { powerText.text = 'SHIELD ${shieldTime.ceil()}s'; }
-    else { powerText.text = ''; }
+    final step = dt.clamp(0.0, 0.05);
+    super.update(step);
+    backgroundTime += step;
+    if (bannerTimer > 0) {
+      bannerTimer = max(0.0, bannerTimer - step);
+      if (bannerTimer <= 0) bannerText.text = '';
+    }
+    if (shakeTime > 0) shakeTime = max(0.0, shakeTime - step);
+    final boss = children.whereType<Boss>().where((b) => b.hp > 0 && !b.isRemoving).firstOrNull;
+    _syncHudText(boss);
     if (!playing) return;
-    gameDuration += dt;
-    if (shieldTime > 0) shieldTime -= dt; if (doubleTime > 0) doubleTime -= dt;
+    gameDuration += step;
+    if (shieldTime > 0) shieldTime = max(0.0, shieldTime - step);
+    if (doubleTime > 0) doubleTime = max(0.0, doubleTime - step);
     player.shieldOn = shieldTime > 0;
-    shootTimer += dt; if (shootTimer > 0.28) { shootTimer = 0; shoot(); }
-    if (!bossActive && spawned < toSpawn) { spawnTimer += dt; if (spawnTimer > 0.9) { spawnTimer = 0; spawnEnemy(); } }
-    if (!bossActive && spawned >= toSpawn && children.whereType<Enemy>().isEmpty) { wave++; spawnWave(); }
+    shootTimer += step;
+    if (shootTimer > 0.28) { shootTimer = 0; shoot(); }
+    if (!bossActive && spawned < toSpawn) {
+      spawnTimer += step;
+      if (spawnTimer > 0.9) { spawnTimer = 0; spawnEnemy(); }
+    }
+    if (!bossActive && spawned >= toSpawn && children.whereType<Enemy>().where((e) => !e.isRemoving).isEmpty) {
+      wave++;
+      spawnWave();
+    }
     checkCollisions();
   }
 
   void checkCollisions() {
-    final bullets = children.whereType<Bullet>().toList();
-    final enemies = children.whereType<Enemy>().toList();
-    final enemyBullets = children.whereType<EnemyBullet>().toList();
-    final powerUps = children.whereType<PowerUp>().toList();
-    final boss = children.whereType<Boss>().firstOrNull;
+    final bullets = children.whereType<Bullet>().where((b) => !b.isRemoving).toList();
+    final enemies = children.whereType<Enemy>().where((e) => e.hp > 0 && !e.isRemoving).toList();
+    final enemyBullets = children.whereType<EnemyBullet>().where((b) => !b.isRemoving).toList();
+    final powerUps = children.whereType<PowerUp>().where((p) => !p.isRemoving).toList();
+    final boss = children.whereType<Boss>().where((b) => b.hp > 0 && !b.isRemoving).firstOrNull;
     for (final b in bullets) {
       var hit = false;
       for (final e in enemies) {
-        if ((b.position - e.position).length < 34) {
+        if (e.hp > 0 && e.position.y > -10 && (b.position - e.position).length < 34) {
           e.flashTime = 0.1; e.hp--; b.removeFromParent(); hit = true;
           if (e.hp <= 0) {
             score += e.points; enemiesDefeated++;
             unawaited(_playSfx('explosion.wav'));
-            add(Explosion(position: e.position, color: const Color(0xFFFF9800)));
-            add(ScorePopup(position: e.position, points: e.points));
-            dropPowerUp(e.position); e.removeFromParent();
+            add(Explosion(position: e.position.clone(), color: const Color(0xFFFF9800)));
+            add(ScorePopup(position: e.position.clone(), points: e.points));
+            dropPowerUp(e.position.clone()); e.removeFromParent();
           }
           break;
         }
       }
       if (hit) continue;
-      if (boss != null && (b.position - boss.position).length < 72) {
-        boss.hp--; b.removeFromParent();
+      if (boss != null && boss.hp > 0 && boss.position.y > 0 && (b.position - boss.position).length < boss.size.x * 0.52 + 6) {
+        boss.flashTime = 0.08; boss.hp--; b.removeFromParent();
         if (boss.hp <= 0) {
           score += 100; enemiesDefeated++;
           unawaited(_playSfx('explosion.wav'));
-          add(Explosion(position: boss.position, color: const Color(0xFFD81B60)));
-          add(ScorePopup(position: boss.position, points: 100));
+          add(Explosion(position: boss.position.clone(), color: const Color(0xFFD81B60)));
+          add(ScorePopup(position: boss.position.clone(), points: 100));
+          add(PowerUp(position: boss.position.clone(), type: random.nextInt(3)));
           boss.removeFromParent(); bossActive = false; wave++; spawnWave();
         }
       }
     }
-    for (final e in enemies) { if ((e.position - player.position).length < 40) { e.removeFromParent(); loseLife(); if (!playing) return; } }
-    for (final b in enemyBullets) { if ((b.position - player.position).length < 34) { b.removeFromParent(); loseLife(); if (!playing) return; } }
+    if (boss != null && boss.hp > 0 && (boss.position - player.position).length < boss.size.x * 0.45 + 16) {
+      loseLife();
+      if (!playing) return;
+    }
+    for (final e in enemies) {
+      if (e.hp > 0 && !e.isRemoving && (e.position - player.position).length < 40) {
+        e.removeFromParent();
+        loseLife();
+        if (!playing) return;
+      }
+    }
+    for (final b in enemyBullets) {
+      if ((b.position - player.position).length < 34) {
+        b.removeFromParent();
+        loseLife();
+        if (!playing) return;
+      }
+    }
     for (final p in powerUps) {
       if ((p.position - player.position).length < 42) {
-        if (p.type == 0) { doubleTime = 10; } else if (p.type == 1) { shieldTime = 10; } else { lives++; }
-        unawaited(_playSfx('powerup.wav')); p.removeFromParent();
+        if (p.type == 0) {
+          doubleTime = 10;
+          add(ScorePopup(position: p.position.clone(), points: 0, label: 'DOUBLE!', color: const Color(0xFFFFEB3B)));
+        } else if (p.type == 1) {
+          shieldTime = 10;
+          add(ScorePopup(position: p.position.clone(), points: 0, label: 'SHIELD!', color: const Color(0xFF76FF03)));
+        } else if (lives < 9) {
+          lives++;
+          add(ScorePopup(position: p.position.clone(), points: 0, label: '+1 LIFE', color: const Color(0xFFEC407A)));
+        } else {
+          score += 50;
+          add(ScorePopup(position: p.position.clone(), points: 50, label: 'MAX! +50', color: const Color(0xFFEC407A)));
+        }
+        unawaited(_playSfx('powerup.wav'));
+        p.removeFromParent();
       }
     }
   }
 
   @override
   void render(Canvas canvas) {
+    if (_bgPaint == null || _cachedSize.x != size.x || _cachedSize.y != size.y) {
+      _rebuildBackdropCache();
+    }
     canvas.save();
     if (shakeTime > 0) canvas.translate((random.nextDouble() - 0.5) * 12, (random.nextDouble() - 0.5) * 12);
-    final bounds = Rect.fromLTWH(0, 0, size.x, size.y);
-    canvas.drawRect(bounds, Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(0, size.y), const [Color(0xFF050817), Color(0xFF101A3D), Color(0xFF080C20)], const [0.0, 0.5, 1.0]));
-    void nebula(double x, double y, double radius, Color color) {
-      final paint = Paint()..shader = ui.Gradient.radial(Offset(x, y), radius, [color.withValues(alpha: 0.24), color.withValues(alpha: 0)]);
-      canvas.drawCircle(Offset(x, y), radius, paint);
-    }
-    nebula(size.x * 0.18, size.y * 0.30, size.x * 0.55, const Color(0xFF3157C8));
-    nebula(size.x * 0.86, size.y * 0.62, size.x * 0.62, const Color(0xFF8B36B8));
+    canvas.drawRect(Rect.fromLTWH(-12, -12, size.x + 24, size.y + 24), _bgPaint!);
+    canvas.drawCircle(Offset(size.x * 0.18, size.y * 0.30), size.x * 0.55, _nebula1Paint!);
+    canvas.drawCircle(Offset(size.x * 0.86, size.y * 0.62), size.x * 0.62, _nebula2Paint!);
     final center = Offset(size.x * 0.82, size.y * 0.24);
     final radius = size.x * 0.105;
-    final planet = Paint()..shader = ui.Gradient.radial(center.translate(-radius * 0.35, -radius * 0.35), radius * 1.8, const [Color(0xFF7DEBFF), Color(0xFF2366A7), Color(0xFF15204B)], const [0.0, 0.55, 1.0]);
-    canvas.drawCircle(center, radius, planet);
-    canvas.save(); canvas.translate(center.dx, center.dy); canvas.rotate(-0.28);
-    canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: radius * 3, height: radius * 0.62), Paint()..color = const Color(0x887BDFFF)..style = PaintingStyle.stroke..strokeWidth = 3);
+    canvas.drawCircle(center, radius, _planet1Paint!);
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(-0.28);
+    canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: radius * 3, height: radius * 0.62), _ringPaint);
     canvas.restore();
     final center2 = Offset(size.x * 0.15, size.y * 0.72);
     final radius2 = size.x * 0.06;
-    final planet2 = Paint()..shader = ui.Gradient.radial(center2.translate(-radius2 * 0.35, -radius2 * 0.35), radius2 * 1.8, const [Color(0xFFB39DDB), Color(0xFF5E35B1), Color(0xFF311B92)], const [0.0, 0.55, 1.0]);
-    canvas.drawCircle(center2, radius2, planet2);
+    canvas.drawCircle(center2, radius2, _planet2Paint!);
     void stars(int count, double speed, double alpha, double starSize, double shift) {
+      final w = max(size.x, 1.0);
+      final h = max(size.y, 1.0);
       for (var i = 0; i < count; i++) {
-        final x = (i * 97.0 + (i % 5) * 13 + shift) % max(size.x, 1.0);
-        final y = ((i * 173.0) + backgroundTime * speed) % max(size.y, 1.0);
+        final x = (i * 97.0 + (i % 5) * 13 + shift) % w;
+        final y = ((i * 173.0) + backgroundTime * speed) % h;
         final a = alpha * (0.6 + 0.4 * sin(backgroundTime * 2.2 + i));
-        canvas.drawCircle(Offset(x, y), starSize, Paint()..color = Colors.white.withValues(alpha: a));
+        _starPaint.color = Colors.white.withValues(alpha: a);
+        canvas.drawCircle(Offset(x, y), starSize, _starPaint);
       }
     }
     stars(24, 9, 0.5, 1, 0);
@@ -291,9 +585,13 @@ class SpaceShooterGame extends FlameGame with PanDetector {
       final p = cycle / 0.8;
       final sx = size.x * 0.85 - p * size.x * 0.7;
       final sy = size.y * 0.12 + p * size.y * 0.3;
-      canvas.drawLine(Offset(sx, sy), Offset(sx - 50, sy + 25), Paint()..color = Colors.white.withValues(alpha: 1 - p)..strokeWidth = 2);
+      _meteorPaint.color = Colors.white.withValues(alpha: 1 - p);
+      canvas.drawLine(Offset(sx, sy), Offset(sx - 50, sy + 25), _meteorPaint);
     }
-    canvas.drawRRect(RRect.fromRectAndCorners(Rect.fromLTWH(0, 0, size.x, 132), bottomLeft: const Radius.circular(14), bottomRight: const Radius.circular(14)), Paint()..color = const Color(0x66000000));
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(Rect.fromLTWH(0, 0, size.x, _hudBottom), bottomLeft: const Radius.circular(14), bottomRight: const Radius.circular(14)),
+      _hudBgPaint,
+    );
     super.render(canvas);
     canvas.restore();
   }

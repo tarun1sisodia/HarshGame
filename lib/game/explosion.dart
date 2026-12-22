@@ -23,12 +23,13 @@ class Explosion extends PositionComponent {
 
   final Color color;
   final List<_Particle> _parts = [];
+  final Paint _paint = Paint();
   double life = 0.7;
 
   @override
   void update(double dt) {
     super.update(dt);
-    life -= dt;
+    life = max(0.0, life - dt);
     for (final p in _parts) {
       p.pos += p.vel * dt;
       p.life -= dt;
@@ -41,28 +42,35 @@ class Explosion extends PositionComponent {
     for (final p in _parts) {
       if (p.life <= 0) continue;
       final alpha = (p.life / p.maxLife).clamp(0.0, 1.0);
-      canvas.drawCircle(p.pos.toOffset(), 3.5, Paint()..color = color.withValues(alpha: alpha));
+      _paint.color = color.withValues(alpha: alpha);
+      canvas.drawCircle(p.pos.toOffset(), 3.5, _paint);
     }
   }
 }
 
 class ScorePopup extends TextComponent {
-  ScorePopup({required Vector2 position, required int points})
+  ScorePopup({required Vector2 position, required int points, String? label, this.color = const Color(0xFFFFEB3B)})
       : super(
           position: position,
-          text: '+$points',
+          text: label ?? '+$points',
           anchor: Anchor.center,
-          textRenderer: TextPaint(style: const TextStyle(color: Color(0xFFFFEB3B), fontSize: 20, fontWeight: FontWeight.bold)),
+          textRenderer: TextPaint(style: TextStyle(color: color, fontSize: 20, fontWeight: FontWeight.bold)),
         );
 
+  final Color color;
   double life = 1;
+  int _lastAlphaStep = 20;
 
   @override
   void update(double dt) {
     super.update(dt);
-    life -= dt;
+    life = max(0.0, life - dt);
     position.y -= 45 * dt;
-    textRenderer = TextPaint(style: TextStyle(color: const Color(0xFFFFEB3B).withValues(alpha: life.clamp(0.0, 1.0)), fontSize: 20, fontWeight: FontWeight.bold));
+    final step = (life * 20).round().clamp(0, 20);
+    if (step != _lastAlphaStep) {
+      _lastAlphaStep = step;
+      textRenderer = TextPaint(style: TextStyle(color: color.withValues(alpha: step / 20), fontSize: 20, fontWeight: FontWeight.bold));
+    }
     if (life <= 0) removeFromParent();
   }
 }
